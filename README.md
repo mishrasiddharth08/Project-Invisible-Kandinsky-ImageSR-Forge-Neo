@@ -4,6 +4,12 @@ Enlarge an existing image by **2× or 4×** in **Extras → Upscale**. The same 
 
 **Preview.** Tested on CPU with Forge Neo. GPU image quality, speed and VRAM use still need a live test.
 
+| Input · 192 × 192 | Forge Extras · 4× · creativity 4 |
+| --- | --- |
+| [![192-pixel source](examples/nasa-astronaut-input-192.png)](examples/nasa-astronaut-input-192.png) | [<img src="examples/nasa-astronaut-kandinsky-4x.png" width="320" alt="768-pixel Kandinsky output">](examples/nasa-astronaut-kandinsky-4x.png) |
+
+The native Extras API returned this 768 × 768 portrait in 145 seconds on eight CPU threads, with the model, VAE and creativity recorded in its response. Hair and fabric look sharper. The suit patch lettering changes. Compared at the original photo's 512 × 512 resolution, Lanczos retained higher pixel fidelity on this example (28.67 dB PSNR) than ImageSR (25.58 dB). The original NASA photograph is available through [scikit-image](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut).
+
 ## Install
 
 1. In Forge, open **Extensions → Install from URL** and paste `https://github.com/mishrasiddharth08/Project-Invisible-Kandinsky-ImageSR-Forge-Neo.git`. Install and restart Forge when your queue is idle.
@@ -49,7 +55,7 @@ Send this to `POST /sdapi/v1/extra-single-image`. Settings use the native `/sdap
 
 The tested Forge Neo checkout was `6d5aa3bc0c9316a0764a4b61ea76835fb4d82fb1` with Python 3.13 and PyTorch 2.13. The isolated host started on CPU, listed ImageSR in its native Extras upscaler choices and returned its settings through the HTTP API. Using the complete checkpoint and a FLUX.1 VAE, the pipeline enlarged a 512 × 512 test image to 1024 × 1024 in 119 seconds on eight CPU threads. Its encode, transformer and decode stages returned finite values, and both model handles were released.
 
-The 28 CPU tests cover incompatible checkpoints, deterministic VAE encoding, tile seams, odd sizes, transparency, cancellation and cache invalidation. To run the suite from this folder, use Forge's Python with `-m unittest discover -s tests`. When running outside the standard Forge extension directory, set `KSR_FORGE_ROOT` to the Forge checkout to include the host-source test.
+The 30 CPU tests cover incompatible checkpoints, deterministic VAE encoding, tile seams, odd sizes, transparency, cancellation and cache invalidation. To run the suite from this folder, use Forge's Python with `-m unittest discover -s tests`. When running outside the standard Forge extension directory, set `KSR_FORGE_ROOT` to the Forge checkout to include the host-source test.
 
 A CPU comparison fed the same decoded tiles into both blending implementations to construct a 4096 × 4096 image. The rolling blend and upstream-style full-frame blend produced identical RGB bytes. On this Windows host, the additional peak working set during assembly was approximately **198 MiB** and **967 MiB**, respectively. This measures CPU output assembly only. On Windows, run `python tools/benchmark_blend.py rolling` and `python tools/benchmark_blend.py full` with Forge's Python to reproduce the comparison in separate processes.
 

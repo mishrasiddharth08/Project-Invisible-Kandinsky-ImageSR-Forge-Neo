@@ -181,13 +181,24 @@ def _install_cache_guard(cls):
             if signature != token["signature"]:
                 clear_cache()
                 token["signature"] = signature
+        owns_progress = token["active"] and upscaler.name == NAME
+        saved = {key: getattr(state, key) for key in ("job_no", "sampling_step", "sampling_steps")
+                 if owns_progress and hasattr(state, key)}
         try:
+            if owns_progress:
+                job_no, job_count = getattr(state, "job_no", 0), getattr(state, "job_count", 0)
+                if 0 < job_no <= job_count:
+                    state.job_no = job_no - 1
+                state.sampling_step, state.sampling_steps = 0, 1
             return original(self, image, info, upscaler, *args, **kwargs)
         except InterruptedError:
             if not token["active"] or upscaler.name != NAME:
                 raise
             # Escape before native blending, without writing a partial cache result.
             raise _ExtrasCancelled() from None
+        finally:
+            for key, value in saved.items():
+                setattr(state, key, value)
     def process(self, pp, *args, **kwargs):
         try:
             return original_process(self, pp, *args, **kwargs)

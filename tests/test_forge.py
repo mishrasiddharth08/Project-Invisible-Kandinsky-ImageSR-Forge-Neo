@@ -184,6 +184,54 @@ class ForgeIntegrationTests(unittest.TestCase):
         self.assertEqual(self.native.upscale_cache["cc"], "color correction")
         self.assertEqual(self.native.upscale_cache[("other", "Lanczos")], "keep")
 
+    def test_native_progress_first_last_and_restoration(self):
+        state = self.shared.state
+        seen = []
+        class Native:
+            def process(inner, pp):
+                return inner._upscale("image", {}, types.SimpleNamespace(name=self.integration.NAME))
+            def _upscale(inner, image, info, upscaler):
+                seen.append((state.job_no, state.sampling_step, state.sampling_steps))
+                state.sampling_step, state.sampling_steps = 2, 4
+                seen.append(0.01 + state.job_no / state.job_count + 0.5 / state.job_count)
+                return image
+        self.integration._install_cache_guard(Native)
+        for job_no in (1, 3):
+            state.job_no, state.job_count = job_no, 3
+            state.sampling_step, state.sampling_steps = 7, 9
+            Native().process(None)
+            self.assertEqual(seen[-2], (job_no - 1, 0, 1))
+            self.assertLess(seen[-1], 1)
+            self.assertEqual((state.job_no, state.sampling_step, state.sampling_steps), (job_no, 7, 9))
+
+    def test_native_progress_restored_on_cancel_error_and_unrelated_scalers(self):
+        state = self.shared.state
+        for exception in (InterruptedError, ValueError):
+            class Native:
+                def process(inner, pp):
+                    return inner._upscale("image", {}, types.SimpleNamespace(name=self.integration.NAME))
+                def _upscale(inner, *args):
+                    state.sampling_step, state.sampling_steps = 1, 3
+                    raise exception("test")
+            self.integration._install_cache_guard(Native)
+            state.skipped = state.interrupted = False
+            state.job_no, state.job_count, state.sampling_step, state.sampling_steps = 1, 1, 7, 9
+            if exception is InterruptedError:
+                Native().process(None)
+                self.assertTrue(state.skipped)
+            else:
+                with self.assertRaises(ValueError):
+                    Native().process(None)
+            self.assertEqual((state.job_no, state.sampling_step, state.sampling_steps), (1, 7, 9))
+        state.skipped = False
+        class Ordinary:
+            def process(inner, pp):
+                pass
+            def _upscale(inner, *args):
+                self.assertEqual((state.job_no, state.sampling_step, state.sampling_steps), (1, 7, 9))
+        self.integration._install_cache_guard(Ordinary)
+        Ordinary()._upscale("image", {}, types.SimpleNamespace(name="Lanczos"))
+
     def test_actual_installed_forge_extras_source_cpu_smoke(self):
         """Run installed native scripts, mocking host services and inference only."""
         host = Path(os.environ.get("KSR_FORGE_ROOT", Path(__file__).resolve().parents[3]))
